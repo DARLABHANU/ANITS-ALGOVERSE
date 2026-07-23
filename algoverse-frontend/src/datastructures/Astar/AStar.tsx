@@ -4,6 +4,14 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { Link } from 'react-router-dom';
+/* Index Imports */
+import { useEffect, useRef } from 'react';
+import { AStarAlgorithm } from '@/lib/astar';
+import { HeuristicType } from '@/types/astar';
+import { AStarGrid } from '../Astar/astar/AStarGrid';
+import { AStarControls } from '../Astar/astar/AStarControls';
+import { AStarStatus } from '../Astar/astar/AStarStatus';
+/*   */
 import { 
   ChevronLeft,
   User,
@@ -21,7 +29,164 @@ import {
   Maximize,
   Minimize
 } from 'lucide-react';
+const Index = () => {
+  const [gridSize, setGridSize] = useState({ rows: 20, cols: 20 });
+  const [heuristic, setHeuristic] = useState<HeuristicType>('euclidean');
+  const [algorithm, setAlgorithm] = useState(() => new AStarAlgorithm(20, 20, heuristic));
+  const [state, setState] = useState(algorithm.getState());
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [speed, setSpeed] = useState(2);
+  const [drawMode, setDrawMode] = useState<'source' | 'goal' | 'obstacle'>('obstacle');
+  const [isDrawing, setIsDrawing] = useState(false);
+  const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Initialize with default source, goal, and obstacles
+  useEffect(() => {
+    const algo = new AStarAlgorithm(gridSize.rows, gridSize.cols, heuristic);
+    algo.setCellType(2, 2, 'source');
+    algo.setCellType(17, 17, 'goal');
+    
+    // Add some obstacles
+    for (let i = 5; i < 15; i++) {
+      algo.setCellType(10, i, 'obstacle');
+    }
+    algo.setCellType(10, 10, 'empty'); // Create a gap
+    
+    setAlgorithm(algo);
+    setState(algo.getState());
+  }, [gridSize, heuristic]);
+
+  useEffect(() => {
+    if (isPlaying && !state.isComplete) {
+      const delay = 1000 / speed;
+      intervalRef.current = setInterval(() => {
+        const continueRunning = algorithm.step();
+        setState(algorithm.getState());
+        if (!continueRunning) {
+          setIsPlaying(false);
+        }
+      }, delay);
+    }
+
+    return () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+      }
+    };
+  }, [isPlaying, speed, state.isComplete, algorithm]);
+
+  useEffect(() => {
+    const handleMouseUp = () => setIsDrawing(false);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => window.removeEventListener('mouseup', handleMouseUp);
+  }, []);
+
+  const handlePlayPause = () => {
+    if (!isPlaying && !state.isComplete) {
+      const initialized = algorithm.initialize();
+      if (!initialized) {
+        setState(algorithm.getState());
+        return;
+      }
+      setState(algorithm.getState());
+    }
+    setIsPlaying(!isPlaying);
+  };
+
+  const handleStep = () => {
+    if (!state.source || !state.goal) {
+      algorithm.initialize();
+    }
+    algorithm.step();
+    setState(algorithm.getState());
+  };
+
+  const handleReset = () => {
+    setIsPlaying(false);
+    algorithm.reset();
+    setState(algorithm.getState());
+  };
+
+  const handleClearObstacles = () => {
+    setIsPlaying(false);
+    algorithm.clearObstacles();
+    algorithm.reset();
+    setState(algorithm.getState());
+  };
+
+  const handleHeuristicChange = (newHeuristic: HeuristicType) => {
+    setHeuristic(newHeuristic);
+    setIsPlaying(false);
+  };
+
+  const handleGridSizeChange = (rows: number, cols: number) => {
+    setGridSize({ rows, cols });
+    setIsPlaying(false);
+  };
+
+  const handleCellClick = (x: number, y: number) => {
+    setIsDrawing(true);
+    if (drawMode === 'obstacle') {
+      const currentType = state.grid[y][x].type;
+      algorithm.setCellType(x, y, currentType === 'obstacle' ? 'empty' : 'obstacle');
+    } else {
+      algorithm.setCellType(x, y, drawMode);
+    }
+    setState(algorithm.getState());
+  };
+
+  const handleCellDrag = (x: number, y: number) => {
+    if (drawMode === 'obstacle') {
+      algorithm.setCellType(x, y, 'obstacle');
+      setState(algorithm.getState());
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-background pb-48">
+      <header className="text-center pt-8 pb-4">
+        <h1 className="text-4xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary to-primary-glow mb-2">
+          A* Search Algorithm
+        </h1>
+
+      </header>
+
+      <AStarGrid
+        grid={state.grid}
+        currentNode={state.currentNode}
+        path={state.path}
+        onCellClick={handleCellClick}
+        onCellDrag={handleCellDrag}
+        isDrawing={isDrawing}
+      />
+
+      <AStarStatus
+        statusText={state.statusText}
+        currentNode={state.currentNode}
+        heuristic={heuristic}
+        openListSize={state.openList.length}
+        closedListSize={state.closedList.length}
+      />
+
+      <AStarControls
+        isPlaying={isPlaying}
+        isComplete={state.isComplete}
+        onPlayPause={handlePlayPause}
+        onStep={handleStep}
+        onReset={handleReset}
+        onClearObstacles={handleClearObstacles}
+        speed={speed}
+        onSpeedChange={setSpeed}
+        heuristic={heuristic}
+        onHeuristicChange={handleHeuristicChange}
+        gridSize={gridSize}
+        onGridSizeChange={handleGridSizeChange}
+        drawMode={drawMode}
+        onDrawModeChange={setDrawMode}
+      />
+    </div>
+  );
+};
 const AStar = () => {
   const [currentStep, setCurrentStep] = useState(0);
   const [completedSteps, setCompletedSteps] = useState<number[]>([]);
@@ -31,16 +196,15 @@ const AStar = () => {
   const steps = [
     { id: 0, title: 'Description', icon: BookOpen, component: 'DescriptionSection' },
     { id: 1, title: 'Pseudocode', icon: Code, component: 'PseudocodeSection' },
-    { id: 2, title: 'Flowchart', icon: GitBranch, component: 'FlowchartSection' },
-    { id: 3, title: 'Advantages', icon: Check, component: 'AdvantagesSection' },
-    { id: 4, title: 'Examples', icon: BookOpen, component: 'ExamplesSection' },
-    { id: 5, title: 'Time Complexity', icon: Clock, component: 'TimeComplexitySection' },
-    { id: 6, title: 'Space Complexity', icon: Database, component: 'SpaceComplexitySection' },
-    { id: 7, title: 'Simulation', icon: Play, component: 'SimulationSection' },
-    { id: 8, title: 'Try Out Challenges', icon: Trophy, component: 'ChallengesSection' }
+    { id: 2, title: 'Advantages', icon: Check, component: 'AdvantagesSection' },
+    { id: 3, title: 'Examples', icon: BookOpen, component: 'ExamplesSection' },
+    { id: 4, title: 'Time Complexity', icon: Clock, component: 'TimeComplexitySection' },
+    { id: 5, title: 'Space Complexity', icon: Database, component: 'SpaceComplexitySection' },
+    { id: 6, title: 'Simulation', icon: Play, component: 'SimulationSection' },
+    { id: 7, title: 'Try Out Challenges', icon: Trophy, component: 'ChallengesSection' }
   ];
 
-  const progressPercentage = Math.round((completedSteps.length / steps.length) * 100);
+  const progressPercentage = Math.round((completedSteps.length / (steps.length)) * 100);
 
   const markAsComplete = () => {
     if (!completedSteps.includes(currentStep)) {
@@ -67,8 +231,7 @@ const AStar = () => {
         return <DescriptionSection />;
       case 'PseudocodeSection':
         return <PseudocodeSection />;
-      case 'FlowchartSection':
-        return <FlowchartSection />;
+
       case 'AdvantagesSection':
         return <AdvantagesSection />;
       case 'ExamplesSection':
@@ -78,7 +241,7 @@ const AStar = () => {
       case 'SpaceComplexitySection':
         return <SpaceComplexitySection />;
       case 'SimulationSection':
-        return <SimulationSection onComplete={() => markAsComplete()} />;
+        return <SimulationSection/>;
       case 'ChallengesSection':
         return <ChallengesSection onComplete={() => markAsComplete()} />;
       default:
@@ -118,7 +281,7 @@ const AStar = () => {
                   <div className="w-6 h-6 sm:w-8 sm:h-8 bg-gradient-to-r from-primary to-secondary rounded-full flex items-center justify-center">
                     <User className="w-3 h-3 sm:w-4 sm:h-4 text-white" />
                   </div>
-                  <span className="text-xs sm:text-sm font-medium">John Doe</span>
+                  <span className="text-xs sm:text-sm font-medium"></span>
                 </div>
               </div>
             </div>
@@ -343,25 +506,7 @@ const PseudocodeSection = () => (
   </Card>
 );
 
-const FlowchartSection = () => (
-  <Card className="h-full algo-card">
-    <CardContent className="p-4 sm:p-8 h-full flex flex-col">
-      <h1 className="section-title gradient-text">A Star Flowchart</h1>
-      <div className="flex justify-center items-center flex-1">
-        <div className="glass-card p-8 rounded-2xl w-full h-full flex items-center justify-center min-h-[400px] border border-primary/20">
-          <div className="text-center">
-            <div className="feature-icon mx-auto mb-4">
-              <GitBranch className="w-8 h-8" />
-            </div>
-            <p className="text-center text-muted-foreground text-base sm:text-lg">
-              Flowchart visualization would be implemented here using a drawing library like D3.js or a flowchart component.
-            </p>
-          </div>
-        </div>
-      </div>
-    </CardContent>
-  </Card>
-);
+
 
 const AdvantagesSection = () => (
   <Card className="h-full algo-card">
@@ -541,23 +686,10 @@ const SpaceComplexitySection = () => (
   </Card>
 );
 
-const SimulationSection = ({ onComplete }: { onComplete: () => void }) => (
-  <Card className="h-full algo-card">
-    <CardContent className="p-4 sm:p-8 h-full flex flex-col">
-      <h1 className="section-title gradient-text">Interactive Simulation</h1>
-      <div className="glass-card p-8 sm:p-12 rounded-2xl text-center flex-1 flex flex-col items-center justify-center min-h-[400px] border border-primary/20">
-        <div className="feature-icon mx-auto mb-6">
-          <Target className="w-12 h-12 sm:w-16 sm:h-16" />
-        </div>
-        <p className="text-base sm:text-lg text-muted-foreground mb-6 max-w-md leading-relaxed">
-          Interactive simulation component would be implemented here with step-by-step visualization
-        </p>
-        <Button onClick={onComplete} className="cta-button">
-          Complete Simulation
-        </Button>
-      </div>
-    </CardContent>
-  </Card>
+const SimulationSection = () => (
+  
+       <Index/>
+  
 );
 
 const ChallengesSection = ({ onComplete }: { onComplete: () => void }) => (

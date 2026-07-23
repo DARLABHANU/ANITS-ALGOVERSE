@@ -33,7 +33,7 @@ const About = () => {
   const faculty = [
     {
       name: "Dr Selvani Deepthi Kavila",
-      designation: "Head of Department, Professor",
+      designation: "Head of The Department, Professor",
       department: "Computer Science & Engineering(AI & ML)",
       image:HODImage,
       experience: "19+ years",
@@ -180,11 +180,12 @@ const About = () => {
               <CardContent className="p-8">
                 <div className="flex items-center justify-center gap-4 mb-6">
                   <div className="feature-icon">
-                        <img
-                            src="https://ik.imagekit.io/1aqvo9gfn/logo_header1.png?updatedAt=1753421220020"
-                            alt="Graduation cap"
-                            className="w-8 h-8"
-                          />
+<img
+  src="https://ik.imagekit.io/1aqvo9gfn/logo_header1.png?updatedAt=1753421220020"
+  alt="Graduation cap"
+  className="w-12 h-12"
+/>
+
 
                   </div>
                   <div>
